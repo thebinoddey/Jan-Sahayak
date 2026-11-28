@@ -4,8 +4,6 @@ export interface LanguageConfig {
   code: LanguageCode;
   label: string;
   nativeLabel: string;
-  speechLocale: string;
-  ttsLocale: string;
   welcomeMessage: string;
   consentPrompt: string;
   closingQuestion: string;
@@ -19,8 +17,6 @@ export const LANGUAGES: Record<LanguageCode, LanguageConfig> = {
     code: 'en-IN',
     label: 'English (India)',
     nativeLabel: 'English',
-    speechLocale: 'en-IN',
-    ttsLocale: 'en-IN',
     welcomeMessage:
       'Namaste, I can help you to find government schemes you may qualify for. You may speak in Hindi, English, or your preferred language. How can I help you today?',
     consentPrompt:
@@ -41,8 +37,6 @@ export const LANGUAGES: Record<LanguageCode, LanguageConfig> = {
     code: 'hi-IN',
     label: 'Hindi',
     nativeLabel: 'हिन्दी',
-    speechLocale: 'hi-IN',
-    ttsLocale: 'hi-IN',
     welcomeMessage:
       'नमस्ते, मैं आपको उन सरकारी योजनाओं को खोजने में मदद कर सकता हूँ जिनके लिए आप पात्र हो सकते हैं। आप हिंदी, अंग्रेजी या अपनी पसंदीदा भाषा में बोल सकते हैं। आज मैं आपकी क्या मदद कर सकता हूँ?',
     consentPrompt:
@@ -63,8 +57,6 @@ export const LANGUAGES: Record<LanguageCode, LanguageConfig> = {
     code: 'hinglish',
     label: 'Hinglish',
     nativeLabel: 'Hinglish (Mix)',
-    speechLocale: 'hi-IN',
-    ttsLocale: 'en-IN',
     welcomeMessage:
       'Namaste! Main aapki government schemes dhundhne mein help kar sakta hoon. Aap Hindi, English, ya apni regional language mein mix karke bol sakte hain. Aaj main aapki kya madad karoon?',
     consentPrompt:
@@ -85,8 +77,6 @@ export const LANGUAGES: Record<LanguageCode, LanguageConfig> = {
     code: 'raj-IN',
     label: 'Rajasthani',
     nativeLabel: 'राजस्थानी',
-    speechLocale: 'hi-IN',
-    ttsLocale: 'hi-IN',
     welcomeMessage:
       'खम्मा घणी / नमस्ते! मैं थाने सरकारी योजना ढूंढबा में मदद कर सकूँ हूँ। थे हिंदी, राजस्थानी, या अंग्रेजी में बोल सको हो। आज मैं थारी कांई मदद करूँ?',
     consentPrompt:
@@ -107,8 +97,6 @@ export const LANGUAGES: Record<LanguageCode, LanguageConfig> = {
     code: 'pa-IN',
     label: 'Punjabi',
     nativeLabel: 'ਪੰਜਾਬੀ',
-    speechLocale: 'pa-IN',
-    ttsLocale: 'pa-IN',
     welcomeMessage:
       'ਸਤ ਸ੍ਰੀ ਅਕਾਲ / ਨਮਸਤੇ! ਮੈਂ ਤੁਹਾਨੂੰ ਸਰਕਾਰੀ ਯੋਜਨਾਵਾਂ ਲੱਭਣ ਵਿੱਚ ਮਦਦ ਕਰ ਸਕਦਾ ਹਾਂ। ਤੁਸੀਂ ਪੰਜਾਬੀ, ਹਿੰਦੀ ਜਾਂ ਅੰਗਰੇਜ਼ੀ ਵਿੱਚ ਬੋਲ ਸਕਦੇ ਹੋ। ਅੱਜ ਮੈਂ ਤੁਹਾਡੀ ਕੀ ਮਦਦ ਕਰਾਂ?',
     consentPrompt:
@@ -129,8 +117,6 @@ export const LANGUAGES: Record<LanguageCode, LanguageConfig> = {
     code: 'bn-IN',
     label: 'Bengali',
     nativeLabel: 'বাংলা',
-    speechLocale: 'bn-IN',
-    ttsLocale: 'bn-IN',
     welcomeMessage:
       'নমস্কার! আপনি কোন সরকারি প্রকল্পের যোগ্য হতে পারেন তা খুঁজে পেতে আমি সাহায্য করতে পারি। আপনি বাংলা, হিন্দি বা ইংরেজিতে বলতে পারেন। আজ আমি আপনাকে কীভাবে সাহায্য করতে পারি?',
     consentPrompt:
@@ -151,8 +137,6 @@ export const LANGUAGES: Record<LanguageCode, LanguageConfig> = {
     code: 'ta-IN',
     label: 'Tamil',
     nativeLabel: 'தமிழ்',
-    speechLocale: 'ta-IN',
-    ttsLocale: 'ta-IN',
     welcomeMessage:
       'வணக்கம்! நீங்கள் தகுதி பெறக்கூடிய அரசு திட்டங்களைக் கண்டறிய நான் உதவ முடியும். நீங்கள் தமிழ், ஆங்கிலம் அல்லது இந்தியில் பேசலாம். இன்று நான் உங்களுக்கு எவ்வாறு உதவ வேண்டும்?',
     consentPrompt:

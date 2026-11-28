@@ -1,10 +1,14 @@
 import {
   BadgeCheck,
+  Building2,
   CalendarClock,
+  CheckCircle2,
   ExternalLink,
   FileText,
   FlaskConical,
+  IndianRupee,
   ListChecks,
+  PhoneCall,
 } from 'lucide-react';
 import type { Scheme, SchemeMatch } from '../types/assistant';
 
@@ -19,10 +23,27 @@ export function SchemeCard({ match, index, onSelectSteps }: SchemeCardProps) {
   const isVerified = scheme.verificationStatus === 'verified_official';
 
   return (
-    <article className="scheme-card" aria-label={`Scheme recommendation ${index + 1}: ${scheme.name}`}>
+    <article
+      className={`scheme-card ${isVerified ? 'verified' : 'sample'}`}
+      aria-label={`Scheme recommendation ${index + 1}: ${scheme.name}`}
+    >
+      {!isVerified && (
+        <div className="sample-warning-strip" role="note">
+          <FlaskConical size={14} aria-hidden="true" />
+          <span>
+            <strong>Sample Prototype Data:</strong> Illustrative state scheme for demo
+            purposes — verify real rules on your official state portal.
+          </span>
+        </div>
+      )}
+
       <div className="badge-row">
         <span className={`trust-badge ${isVerified ? 'verified' : 'sample'}`}>
-          {isVerified ? <BadgeCheck size={14} /> : <FlaskConical size={14} />}
+          {isVerified ? (
+            <BadgeCheck size={14} aria-hidden="true" />
+          ) : (
+            <FlaskConical size={14} aria-hidden="true" />
+          )}
           {isVerified ? 'Verified Official Info' : 'Sample Prototype Data'}
         </span>
         <span className="category-tag">
@@ -30,17 +51,28 @@ export function SchemeCard({ match, index, onSelectSteps }: SchemeCardProps) {
         </span>
       </div>
 
-      <div>
+      <div className="scheme-header-block">
         <h3 className="scheme-title">{scheme.name}</h3>
+        <div className="scheme-department">
+          <Building2 size={14} aria-hidden="true" />
+          <span>{scheme.department}</span>
+        </div>
         <p className="scheme-purpose">{scheme.purpose}</p>
       </div>
 
       <div className="scheme-benefit-box">
-        <strong>Support / Benefits:</strong> {scheme.benefits}
+        <div className="scheme-block-label">
+          <IndianRupee size={14} aria-hidden="true" />
+          <span>Financial Assistance / Benefits</span>
+        </div>
+        <p className="scheme-benefit-text">{scheme.benefits}</p>
       </div>
 
-      <div>
-        <strong style={{ fontSize: '0.84rem' }}>Who can usually apply (simple check):</strong>
+      <div className="scheme-section">
+        <div className="scheme-block-label">
+          <CheckCircle2 size={14} aria-hidden="true" />
+          <span>Potential Eligibility</span>
+        </div>
         <ul className="scheme-detail-list">
           {scheme.simpleEligibility.map((point) => (
             <li key={point}>{point}</li>
@@ -48,17 +80,11 @@ export function SchemeCard({ match, index, onSelectSteps }: SchemeCardProps) {
         </ul>
       </div>
 
-      <div>
-        <strong
-          style={{
-            fontSize: '0.84rem',
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 5,
-          }}
-        >
-          <FileText size={14} /> Documents to keep ready:
-        </strong>
+      <div className="scheme-section">
+        <div className="scheme-block-label">
+          <FileText size={14} aria-hidden="true" />
+          <span>Required Documents</span>
+        </div>
         <div className="doc-pills">
           {scheme.requiredDocuments.map((doc) => (
             <span key={doc} className="doc-pill">
@@ -68,25 +94,25 @@ export function SchemeCard({ match, index, onSelectSteps }: SchemeCardProps) {
         </div>
       </div>
 
-      <div
-        style={{
-          fontSize: '0.82rem',
-          color: 'var(--text-secondary)',
-          display: 'flex',
-          alignItems: 'flex-start',
-          gap: 6,
-        }}
-      >
-        <CalendarClock size={15} style={{ flexShrink: 0, marginTop: 2 }} />
-        <span>
-          <strong>Deadline / Window:</strong> {scheme.deadlineInfo}
-        </span>
+      <div className="scheme-app-info">
+        <div className="scheme-info-row">
+          <CalendarClock size={14} aria-hidden="true" />
+          <span>
+            <strong>Application Window:</strong> {scheme.deadlineInfo}
+          </span>
+        </div>
+        <div className="scheme-info-row">
+          <PhoneCall size={14} aria-hidden="true" />
+          <span>
+            <strong>Portal &amp; Helpline:</strong> {scheme.portalName} · {scheme.helpline}
+          </span>
+        </div>
       </div>
 
       <div className="caution-note">
         <div>{matchReason}</div>
-        <div style={{ marginTop: 2 }}>
-          <strong>Note:</strong> {cautionNote}
+        <div className="caution-subline">
+          <strong>Important:</strong> {cautionNote}
         </div>
       </div>
 
@@ -96,7 +122,7 @@ export function SchemeCard({ match, index, onSelectSteps }: SchemeCardProps) {
           className="primary-btn"
           onClick={() => onSelectSteps(scheme)}
         >
-          <ListChecks size={16} />
+          <ListChecks size={16} aria-hidden="true" />
           Explain How to Apply
         </button>
 
@@ -106,8 +132,8 @@ export function SchemeCard({ match, index, onSelectSteps }: SchemeCardProps) {
           rel="noopener noreferrer"
           className="secondary-link-btn"
         >
-          {scheme.portalName}
-          <ExternalLink size={14} />
+          <span>Official Source · {scheme.portalName}</span>
+          <ExternalLink size={14} aria-hidden="true" />
         </a>
       </div>
     </article>

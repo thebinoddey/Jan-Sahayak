@@ -57,6 +57,7 @@ export interface Scheme {
   id: string;
   name: string;
   shortName: string;
+  department: string;
   category: SchemeCategory;
   targetGroups: UserGroup[];
   verificationStatus: VerificationStatus;

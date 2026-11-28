@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import {
   AlertTriangle,
+  Building2,
   CheckCircle2,
   Circle,
   ExternalLink,
@@ -20,33 +21,43 @@ export function ApplicationGuideCard({ scheme }: ApplicationGuideCardProps) {
     setCheckedDocs((prev) => ({ ...prev, [doc]: !prev[doc] }));
   };
 
+  const checkedCount = scheme.requiredDocuments.filter((d) => checkedDocs[d]).length;
+
   return (
-    <section className="guide-card" aria-label={`Step-by-step application guide for ${scheme.shortName}`}>
-      <div>
+    <section
+      className="guide-card"
+      aria-label={`Step-by-step application guide for ${scheme.shortName}`}
+    >
+      <div className="guide-header">
         <span className="category-tag">Step-by-step Application Guide</span>
-        <h3 className="scheme-title" style={{ marginTop: 4 }}>
-          {scheme.name}
-        </h3>
+        <h3 className="scheme-title">{scheme.name}</h3>
+        <div className="scheme-department">
+          <Building2 size={14} aria-hidden="true" />
+          <span>{scheme.department}</span>
+        </div>
       </div>
 
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <div className="guide-steps-list">
         {scheme.applySteps.map((step, idx) => (
           <div key={step.title} className="guide-step-item">
             <span className="guide-step-num">{idx + 1}</span>
-            <div style={{ fontSize: '0.86rem' }}>
-              <div style={{ fontWeight: 700 }}>{step.title}</div>
-              <div style={{ color: 'var(--accent-saffron-deep)', fontSize: '0.78rem', fontWeight: 600 }}>
-                Where: {step.where}
-              </div>
-              <div style={{ color: 'var(--text-secondary)', marginTop: 2 }}>{step.detail}</div>
+            <div className="guide-step-content">
+              <div className="guide-step-title">{step.title}</div>
+              <div className="guide-step-where">Where: {step.where}</div>
+              <div className="guide-step-detail">{step.detail}</div>
             </div>
           </div>
         ))}
       </div>
 
-      <div>
-        <strong style={{ fontSize: '0.84rem' }}>Tap to check off your documents:</strong>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 6 }}>
+      <div className="guide-checklist-block">
+        <div className="guide-checklist-head">
+          <strong>Document Readiness Checklist</strong>
+          <span className="checklist-counter">
+            {checkedCount}/{scheme.requiredDocuments.length} ready
+          </span>
+        </div>
+        <div className="guide-checklist-items">
           {scheme.requiredDocuments.map((doc) => {
             const isChecked = Boolean(checkedDocs[doc]);
             return (
@@ -55,8 +66,13 @@ export function ApplicationGuideCard({ scheme }: ApplicationGuideCardProps) {
                 type="button"
                 className={`checklist-item ${isChecked ? 'checked' : ''}`}
                 onClick={() => toggleDoc(doc)}
+                aria-pressed={isChecked}
               >
-                {isChecked ? <CheckCircle2 size={16} /> : <Circle size={16} />}
+                {isChecked ? (
+                  <CheckCircle2 size={16} aria-hidden="true" />
+                ) : (
+                  <Circle size={16} aria-hidden="true" />
+                )}
                 <span>{doc}</span>
               </button>
             );
@@ -64,10 +80,11 @@ export function ApplicationGuideCard({ scheme }: ApplicationGuideCardProps) {
         </div>
       </div>
 
-      <div style={{ fontSize: '0.84rem' }}>
-        <strong style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-          <SearchCheck size={15} /> How to track your application:
-        </strong>
+      <div className="scheme-section">
+        <div className="scheme-block-label">
+          <SearchCheck size={14} aria-hidden="true" />
+          <span>How to Track Your Application</span>
+        </div>
         <ul className="scheme-detail-list">
           {scheme.trackingSteps.map((t) => (
             <li key={t}>{t}</li>
@@ -81,13 +98,13 @@ export function ApplicationGuideCard({ scheme }: ApplicationGuideCardProps) {
           target="_blank"
           rel="noopener noreferrer"
           className="primary-btn"
-          style={{ textDecoration: 'none' }}
         >
-          Open {scheme.portalName}
-          <ExternalLink size={14} />
+          <span>Open {scheme.portalName}</span>
+          <ExternalLink size={14} aria-hidden="true" />
         </a>
-        <span className="secondary-link-btn" style={{ userSelect: 'text' }}>
-          <PhoneCall size={14} /> Helpline: {scheme.helpline}
+        <span className="secondary-link-btn helpline-pill">
+          <PhoneCall size={14} aria-hidden="true" />
+          <span>Helpline: {scheme.helpline}</span>
         </span>
       </div>
     </section>
@@ -100,19 +117,24 @@ interface IssueResolutionCardProps {
 
 export function IssueResolutionCard({ plan }: IssueResolutionCardProps) {
   return (
-    <section className="issue-card" aria-label={`Resolution steps for ${plan.schemeName}`}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-        <AlertTriangle size={18} color="#b91c1c" />
+    <section
+      className="issue-card"
+      aria-label={`Resolution steps for ${plan.schemeName}`}
+    >
+      <div className="issue-header">
+        <span className="issue-icon-box" aria-hidden="true">
+          <AlertTriangle size={18} />
+        </span>
         <div>
-          <span className="category-tag" style={{ color: '#b91c1c' }}>
-            Application Help · Status: {plan.statusType}
-          </span>
+          <span className="issue-status-pill">Status: {plan.statusType}</span>
           <h3 className="scheme-title">{plan.schemeName}</h3>
         </div>
       </div>
 
-      <div>
-        <strong style={{ fontSize: '0.84rem' }}>Common reasons this happens:</strong>
+      <div className="scheme-section">
+        <div className="scheme-block-label">
+          <span>Common Reasons This Happens</span>
+        </div>
         <ul className="scheme-detail-list">
           {plan.likelyCauses.map((cause) => (
             <li key={cause}>{cause}</li>
@@ -120,13 +142,13 @@ export function IssueResolutionCard({ plan }: IssueResolutionCardProps) {
         </ul>
       </div>
 
-      <div>
-        <strong style={{ fontSize: '0.84rem' }}>Recommended official next steps:</strong>
+      <div className="scheme-section">
+        <div className="scheme-block-label">
+          <span>Recommended Official Next Steps</span>
+        </div>
         <ol className="scheme-detail-list">
           {plan.actionSteps.map((step) => (
-            <li key={step} style={{ marginBottom: 4 }}>
-              {step}
-            </li>
+            <li key={step}>{step}</li>
           ))}
         </ol>
       </div>
@@ -137,10 +159,9 @@ export function IssueResolutionCard({ plan }: IssueResolutionCardProps) {
           target="_blank"
           rel="noopener noreferrer"
           className="primary-btn"
-          style={{ textDecoration: 'none' }}
         >
-          Check {plan.portalName}
-          <ExternalLink size={14} />
+          <span>Check {plan.portalName}</span>
+          <ExternalLink size={14} aria-hidden="true" />
         </a>
         <a
           href={plan.grievancePortal}
@@ -148,11 +169,12 @@ export function IssueResolutionCard({ plan }: IssueResolutionCardProps) {
           rel="noopener noreferrer"
           className="secondary-link-btn"
         >
-          CPGRAMS Grievance
-          <ExternalLink size={14} />
+          <span>CPGRAMS Grievance</span>
+          <ExternalLink size={14} aria-hidden="true" />
         </a>
-        <span className="secondary-link-btn" style={{ userSelect: 'text' }}>
-          <PhoneCall size={14} /> {plan.helpline}
+        <span className="secondary-link-btn helpline-pill">
+          <PhoneCall size={14} aria-hidden="true" />
+          <span>{plan.helpline}</span>
         </span>
       </div>
     </section>
