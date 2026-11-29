@@ -157,3 +157,13 @@ export interface AssistantSessionState {
   messages: ChatMessage[];
   lastUpdated: number;
 }
+
+export type AuthIdentifierType = 'email' | 'phone';
+
+export interface PrototypeAuthUser {
+  id: string;
+  fullName?: string;
+  identifierType: AuthIdentifierType;
+  identifier: string;
+  createdAt: number;
+}
