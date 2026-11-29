@@ -19,8 +19,15 @@ interface SchemeCardProps {
 }
 
 export function SchemeCard({ match, index, onSelectSteps }: SchemeCardProps) {
-  const { scheme, matchReason, cautionNote } = match;
+  const { scheme, matchReason, cautionNote, eligibility } = match;
   const isVerified = scheme.verificationStatus === 'verified_official';
+
+  const eligibilityLabelMap: Record<string, string> = {
+    eligible: 'Criteria Matched',
+    potentially_eligible: 'Potentially Eligible',
+    insufficient_information: 'More Info Needed',
+    ineligible: 'Not Eligible',
+  };
 
   return (
     <article
@@ -48,6 +55,7 @@ export function SchemeCard({ match, index, onSelectSteps }: SchemeCardProps) {
         </span>
         <span className="category-tag">
           #{index + 1} · {scheme.category}
+          {eligibility ? ` · ${eligibilityLabelMap[eligibility.status] ?? ''}` : ''}
         </span>
       </div>
 
