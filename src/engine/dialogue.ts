@@ -1,7 +1,5 @@
 import { LANGUAGES } from '../data/languages';
 import { SCHEMES } from '../data/schemes';
-import { buildIssueResolutionPlan, matchSchemes } from './matcher';
-import { parseUtterance } from './nlu';
 import type {
   AssistantSessionState,
   ChatMessage,
@@ -12,11 +10,25 @@ import type {
   UserGroup,
   UserProfile,
 } from '../types/assistant';
+import { evaluateEligibility } from './eligibility';
+import { buildEligibilityExplanation } from './explanations';
+import { buildIssueResolutionPlan, matchSchemes } from './matcher';
+import { parseUtterance } from './nlu';
+import { validateUserProfile } from './validation';
 
 let msgCounter = 0;
 function makeId(prefix: string): string {
   msgCounter += 1;
   return `${prefix}-${Date.now()}-${msgCounter}`;
+}
+
+function localize(
+  lang: LanguageCode,
+  copy: { en: string; hi: string; hinglish: string }
+): string {
+  if (lang === 'hi-IN' || lang === 'raj-IN') return copy.hi;
+  if (lang === 'hinglish') return copy.hinglish;
+  return copy.en;
 }
 
 function formatIncome(rupees: number): string {
@@ -35,7 +47,10 @@ function formatGroupLabel(group: UserGroup): string {
   return map[group];
 }
 
-function buildConfirmationSummary(profile: UserProfile): {
+function buildConfirmationSummary(
+  profile: UserProfile,
+  lang: LanguageCode
+): {
   summaryText: string;
   fieldsToConfirm: string[];
 } {
@@ -55,7 +70,9 @@ function buildConfirmationSummary(profile: UserProfile): {
     fields.push('Age');
   }
   if (profile.landOwner !== undefined) {
-    parts.push(profile.landOwner ? 'you own farmland' : 'farming on leased/no own land');
+    parts.push(
+      profile.landOwner ? 'you own farmland' : 'farming on leased/no own land'
+    );
     fields.push('Land');
   }
   if (profile.annualIncome !== undefined) {
@@ -65,14 +82,22 @@ function buildConfirmationSummary(profile: UserProfile): {
 
   if (parts.length === 1 && profile.age !== undefined) {
     return {
-      summaryText: `Did you say your age is ${profile.age}? Please say Yes to confirm, or tell me the correct age.`,
+      summaryText: localize(lang, {
+        en: `Did you say your age is ${profile.age}? Please say Yes to confirm, or tell me the correct age.`,
+        hi: `क्या आपने अपनी उम्र ${profile.age} साल बताई? कृपया पुष्टि करने के लिए "हाँ" कहें, या सही उम्र बताएं।`,
+        hinglish: `Kya aapne apni age ${profile.age} batayi? Confirm karne ke liye "Yes" bolein, ya sahi age batayein.`,
+      }),
       fieldsToConfirm: fields,
     };
   }
 
   const joined = parts.join(', ');
   return {
-    summaryText: `Just to be sure I heard everything right: ${joined}. Is that correct? Say "Yes" to see matching schemes, or tell me what to change.`,
+    summaryText: localize(lang, {
+      en: `Just to be sure I heard everything right: ${joined}. Is that correct? Say "Yes" to see matching schemes, or tell me what to change.`,
+      hi: `कृपया पुष्टि करें कि मैंने सब सही समझा: ${joined}। क्या यह सही है? योजनाएं देखने के लिए "हाँ" कहें, या जो बदलना हो वह बताएं।`,
+      hinglish: `Ek baar confirm kar lete hain: ${joined}. Kya yeh sahi hai? Schemes dekhne ke liye "Yes" bolein, ya jo change karna ho batayein.`,
+    }),
     fieldsToConfirm: fields,
   };
 }
@@ -81,14 +106,15 @@ function nextMissingQuestion(
   profile: UserProfile,
   lang: LanguageCode
 ): { key: keyof UserProfile; prompt: string; quickReplies: QuickReply[] } | null {
-  const isHindi = lang === 'hi-IN' || lang === 'hinglish' || lang === 'raj-IN';
-
   if (!profile.userGroup) {
     return {
       key: 'userGroup',
-      prompt: isHindi
-        ? 'आप किस तरह की सरकारी मदद ढूँढ रहे हैं — पढ़ाई (छात्र), खेती (किसान), महिला सहायता, रोजगार/लोन, या परिवार की स्वास्थ्य/आवास योजना?'
-        : 'First, what kind of support are you looking for today — student scholarship, farming help, women support, youth job/training, or family health/housing?',
+      prompt: localize(lang, {
+        en: 'First, what kind of support are you looking for today — student scholarship, farming help, women support, youth job/training, or family health/housing?',
+        hi: 'आप किस तरह की सरकारी मदद ढूँढ रहे हैं — पढ़ाई (छात्र), खेती (किसान), महिला सहायता, रोजगार/लोन, या परिवार की स्वास्थ्य/आवास योजना?',
+        hinglish:
+          'Aap kis tarah ki government help dhoondh rahe hain — student scholarship, farming, women support, youth job/loan, ya family health/housing?',
+      }),
       quickReplies: [
         { label: 'Student / Scholarship', value: 'I am a student looking for scholarship' },
         { label: 'Farmer / Agriculture', value: 'I am a farmer' },
@@ -102,9 +128,12 @@ function nextMissingQuestion(
   if (!profile.state) {
     return {
       key: 'state',
-      prompt: isHindi
-        ? 'आप किस राज्य में रहते हैं? (जैसे राजस्थान, पंजाब, बंगाल, तमिलनाडु, यूपी...)'
-        : 'Which state do you currently live in? (For example: Rajasthan, Punjab, West Bengal, Tamil Nadu, Uttar Pradesh)',
+      prompt: localize(lang, {
+        en: 'Which state do you currently live in? (For example: Rajasthan, Punjab, West Bengal, Tamil Nadu, Uttar Pradesh)',
+        hi: 'आप किस राज्य में रहते हैं? (जैसे राजस्थान, पंजाब, बंगाल, तमिलनाडु, यूपी...)',
+        hinglish:
+          'Aap abhi kis state mein rehte hain? (Jaise Rajasthan, Punjab, West Bengal, Tamil Nadu, UP)',
+      }),
       quickReplies: [
         { label: 'Rajasthan', value: 'Rajasthan' },
         { label: 'Punjab', value: 'Punjab' },
@@ -118,9 +147,11 @@ function nextMissingQuestion(
   if (profile.age === undefined) {
     return {
       key: 'age',
-      prompt: isHindi
-        ? 'आपकी उम्र कितने साल है?'
-        : 'May I know your age in years?',
+      prompt: localize(lang, {
+        en: 'May I know your age in years?',
+        hi: 'आपकी उम्र कितने साल है?',
+        hinglish: 'Aapki age kitne saal hai?',
+      }),
       quickReplies: [
         { label: '19 years', value: 'My age is 19' },
         { label: '25 years', value: 'My age is 25' },
@@ -133,9 +164,12 @@ function nextMissingQuestion(
   if (profile.userGroup === 'farmer' && profile.landOwner === undefined) {
     return {
       key: 'landOwner',
-      prompt: isHindi
-        ? 'क्या खेती की ज़मीन आपके या आपके परिवार के नाम पर है, या आप बटाई/किराये पर खेती करते हैं?'
-        : 'Is the farmland registered in your or your family’s name, or do you farm on leased/tenant land?',
+      prompt: localize(lang, {
+        en: 'Is the farmland registered in your or your family’s name, or do you farm on leased/tenant land?',
+        hi: 'क्या खेती की ज़मीन आपके या आपके परिवार के नाम पर है, या आप बटाई/किराये पर खेती करते हैं?',
+        hinglish:
+          'Kya kheti ki zameen aapke ya family ke naam par hai, ya aap kiraye/batai par kheti karte hain?',
+      }),
       quickReplies: [
         { label: 'Own farmland', value: 'Yes, we have our own land' },
         { label: 'Tenant / No own land', value: 'No land, tenant farmer' },
@@ -143,15 +177,15 @@ function nextMissingQuestion(
     };
   }
 
-  if (
-    profile.userGroup !== 'farmer' &&
-    profile.annualIncome === undefined
-  ) {
+  if (profile.userGroup !== 'farmer' && profile.annualIncome === undefined) {
     return {
       key: 'annualIncome',
-      prompt: isHindi
-        ? 'आपके परिवार की सालाना कुल कमाई लगभग कितनी है? (जैसे 1 लाख, 2 लाख, या 80 हजार)'
-        : 'Roughly what is your family’s total annual income? (For example: ₹1 lakh, ₹2 lakh, or ₹80,000)',
+      prompt: localize(lang, {
+        en: 'Roughly what is your family’s total annual income? (For example: ₹1 lakh, ₹2 lakh, or ₹80,000)',
+        hi: 'आपके परिवार की सालाना कुल कमाई लगभग कितनी है? (जैसे 1 लाख, 2 लाख, या 80 हजार)',
+        hinglish:
+          'Aapki family ki annual income lagbhag kitni hai? (Jaise 1 lakh, 2 lakh, ya 80 hazar)',
+      }),
       quickReplies: [
         { label: 'Under ₹1 lakh', value: 'Around 80 hazar' },
         { label: '₹1.5 lakh / year', value: '1.5 lakh' },
@@ -164,7 +198,9 @@ function nextMissingQuestion(
   return null;
 }
 
-export function createInitialSession(language: LanguageCode = 'en-IN'): AssistantSessionState {
+export function createInitialSession(
+  language: LanguageCode = 'en-IN'
+): AssistantSessionState {
   const cfg = LANGUAGES[language];
   const welcomeMsg: ChatMessage = {
     id: makeId('msg'),
@@ -201,7 +237,7 @@ function buildSchemeRecommendationReply(
   state: AssistantSessionState,
   notePrefix?: string
 ): { nextState: AssistantSessionState; assistantMessages: ChatMessage[] } {
-  const matches = matchSchemes(state.profile);
+  const matches = matchSchemes(state.profile, { language: state.language });
   const langCfg = LANGUAGES[state.language];
 
   if (matches.length === 0) {
@@ -211,14 +247,21 @@ function buildSchemeRecommendationReply(
       .slice(0, 3)
       .map((scheme) => ({
         scheme,
+        eligibility: evaluateEligibility(scheme, state.profile),
         matchReason: 'Popular national citizen scheme you may explore.',
-        cautionNote: 'Verify exact eligibility rules on the official portal before applying.',
+        cautionNote:
+          'Verify exact eligibility rules on the official portal before applying.',
       }));
 
     const msg: ChatMessage = {
       id: makeId('msg'),
       role: 'assistant',
-      text: `${notePrefix ? `${notePrefix} ` : ''}I could not find an exact match for all filters, so here are 3 major official schemes you can check. Remember, only the official portal confirms final eligibility. ${langCfg.closingQuestion}`,
+      text: `${notePrefix ? `${notePrefix} ` : ''}${localize(state.language, {
+        en: 'I could not find an exact match for all filters, so here are 3 major official schemes you can check. Remember, only the official portal confirms final eligibility.',
+        hi: 'सभी शर्तों के लिए सटीक मिलान नहीं मिला, इसलिए यहाँ 3 प्रमुख आधिकारिक योजनाएं दी गई हैं। अंतिम पात्रता केवल आधिकारिक पोर्टल ही तय करता है।',
+        hinglish:
+          'Sabhi filters ke liye exact match nahi mila, isliye yeh 3 major official schemes check kar sakte hain. Final eligibility sirf official portal confirm karta hai.',
+      })} ${langCfg.closingQuestion}`,
       timestamp: Date.now(),
       language: state.language,
       cardType: 'schemes',
@@ -253,7 +296,11 @@ function buildSchemeRecommendationReply(
   const summaryMsg: ChatMessage = {
     id: makeId('msg'),
     role: 'assistant',
-    text: `${notePrefix ? `${notePrefix} ` : ''}Based on what you shared, here are ${matches.length} scheme${matches.length > 1 ? 's' : ''} you may qualify for (final eligibility is always confirmed by the official portal): ${namesList} Tap any card or say its name to hear step-by-step application instructions. ${langCfg.closingQuestion}`,
+    text: `${notePrefix ? `${notePrefix} ` : ''}${localize(state.language, {
+      en: `Based on what you shared, here are ${matches.length} scheme${matches.length > 1 ? 's' : ''} you may qualify for (final eligibility is always confirmed by the official portal): ${namesList} Tap any card or say its name to hear step-by-step application instructions.`,
+      hi: `आपकी जानकारी के आधार पर यहाँ ${matches.length} योजनाएं हैं जिनके लिए आप पात्र हो सकते हैं (अंतिम पात्रता आधिकारिक पोर्टल द्वारा तय होती है): ${namesList} आवेदन के चरण जानने के लिए किसी भी कार्ड पर टैप करें।`,
+      hinglish: `Aapki details ke hisaab se yeh ${matches.length} schemes relevant hain (final eligibility official portal confirm karta hai): ${namesList} Apply steps dekhne ke liye kisi bhi card par tap karein.`,
+    })} ${langCfg.closingQuestion}`,
     timestamp: Date.now(),
     language: state.language,
     cardType: 'schemes',
@@ -293,7 +340,11 @@ function buildApplicationStepsReply(
   const stepMsg: ChatMessage = {
     id: makeId('msg'),
     role: 'assistant',
-    text: `Here is the simple step-by-step guide for ${scheme.shortName}. ${spokenSteps} Keep these documents ready: ${scheme.requiredDocuments.join(', ')}. ${langCfg.closingQuestion}`,
+    text: `${localize(state.language, {
+      en: `Here is the simple step-by-step guide for ${scheme.shortName}. ${spokenSteps} Keep these documents ready: ${scheme.requiredDocuments.join(', ')}.`,
+      hi: `${scheme.shortName} के लिए आसान आवेदन प्रक्रिया यहाँ है: ${spokenSteps} ये दस्तावेज़ तैयार रखें: ${scheme.requiredDocuments.join(', ')}।`,
+      hinglish: `${scheme.shortName} ke liye simple step-by-step guide: ${spokenSteps} Yeh documents ready rakhein: ${scheme.requiredDocuments.join(', ')}.`,
+    })} ${langCfg.closingQuestion}`,
     timestamp: Date.now(),
     language: state.language,
     cardType: 'apply_steps',
@@ -336,7 +387,7 @@ export function processUserTurn(
     expectingField: state.pendingQuestionKey,
   });
 
-  // Switch active language if user clearly typed/spoke in a regional script and current language was English/Hinglish
+  // Switch active language only from English/Hinglish when regional script is detected
   let activeLanguage = state.language;
   if (
     parsed.detectedScriptLanguage &&
@@ -380,6 +431,25 @@ export function processUserTurn(
     };
   }
 
+  // Invalid entity check (do not silently accept negative/impossible age or income)
+  if (parsed.invalidEntities.length > 0) {
+    const invalidMsg: ChatMessage = {
+      id: makeId('msg'),
+      role: 'assistant',
+      text: localize(activeLanguage, {
+        en: `That does not look valid: ${parsed.invalidEntities[0].message} Please enter a valid value.`,
+        hi: `यह जानकारी सही नहीं लग रही: ${parsed.invalidEntities[0].message} कृपया सही मान दर्ज करें।`,
+        hinglish: `Yeh detail valid nahi lag rahi: ${parsed.invalidEntities[0].message} Please sahi value batayein.`,
+      }),
+      timestamp: Date.now(),
+      language: activeLanguage,
+    };
+    return {
+      nextState: { ...baseState, messages: [...baseState.messages, invalidMsg] },
+      assistantMessages: [invalidMsg],
+    };
+  }
+
   if (
     parsed.intent === 'unclear' ||
     (options?.speechConfidence !== undefined &&
@@ -414,13 +484,15 @@ export function processUserTurn(
   if (parsed.intent === 'issue_help' || state.step === 'issue_resolution') {
     const updatedIssue = {
       ...baseState.issueContext,
-      statusType: parsed.issueStatusType ?? baseState.issueContext.statusType ?? 'pending',
+      statusType:
+        parsed.issueStatusType ?? baseState.issueContext.statusType ?? 'pending',
+      issueCategory:
+        parsed.issueCategory ?? baseState.issueContext.issueCategory ?? 'general',
       schemeId: parsed.mentionedScheme?.id ?? baseState.issueContext.schemeId,
-      schemeName: parsed.mentionedScheme?.shortName ?? baseState.issueContext.schemeName,
+      schemeName:
+        parsed.mentionedScheme?.shortName ?? baseState.issueContext.schemeName,
     };
 
-    // If we don't know which scheme or if user just entered issue flow with generic wording,
-    // ask one clarifying question unless they already named a scheme or answered the follow-up.
     if (
       state.step !== 'issue_resolution' &&
       !updatedIssue.schemeId &&
@@ -429,7 +501,11 @@ export function processUserTurn(
       const askIssueScheme: ChatMessage = {
         id: makeId('msg'),
         role: 'assistant',
-        text: `I understand your application is ${updatedIssue.statusType}. Which scheme did you apply for (for example, PM-KISAN, NSP Scholarship, Ayushman, PMMVY, or Mudra)?`,
+        text: localize(activeLanguage, {
+          en: `I understand your application is ${updatedIssue.statusType}. Which scheme did you apply for (for example, PM-KISAN, NSP Scholarship, Ayushman, PMMVY, or Mudra)?`,
+          hi: `मैं समझता हूँ कि आपका आवेदन ${updatedIssue.statusType} है। आपने किस योजना के लिए आवेदन किया था (जैसे पीएम-किसान, NSP छात्रवृत्ति, आयुष्मान, PMMVY, या मुद्रा)?`,
+          hinglish: `Samajh gaya aapka form ${updatedIssue.statusType} hai. Aapne kis scheme ke liye apply kiya tha (jaise PM-KISAN, NSP Scholarship, Ayushman, PMMVY, ya Mudra)?`,
+        }),
         timestamp: Date.now(),
         language: activeLanguage,
         quickReplies: [
@@ -459,7 +535,11 @@ export function processUserTurn(
     const issueReply: ChatMessage = {
       id: makeId('msg'),
       role: 'assistant',
-      text: `Here is what usually causes a ${plan.statusType} status for ${plan.schemeName} and the safest official steps to fix it: First, ${plan.actionSteps[0]} Also check ${plan.actionSteps[1] ?? ''} ${langCfg.closingQuestion}`,
+      text: `${localize(activeLanguage, {
+        en: `Here are possible official steps to check a ${plan.statusType} status for ${plan.schemeName}: First, ${plan.actionSteps[0]}`,
+        hi: `${plan.schemeName} की ${plan.statusType} स्थिति जांचने के लिए संभावित आधिकारिक कदम: पहले, ${plan.actionSteps[0]}`,
+        hinglish: `${plan.schemeName} ke ${plan.statusType} status ke liye possible official steps: Pehle, ${plan.actionSteps[0]}`,
+      })} ${langCfg.closingQuestion}`,
       timestamp: Date.now(),
       language: activeLanguage,
       cardType: 'issue_resolution',
@@ -478,6 +558,39 @@ export function processUserTurn(
         messages: [...baseState.messages, issueReply],
       },
       assistantMessages: [issueReply],
+    };
+  }
+
+  // Direct eligibility check for a specific scheme
+  if (parsed.intent === 'check_eligibility' && parsed.mentionedScheme) {
+    const mergedForCheck: UserProfile = {
+      ...baseState.profile,
+      ...parsed.extractedProfile,
+    };
+    const evalResult = evaluateEligibility(parsed.mentionedScheme, mergedForCheck);
+    const explanation = buildEligibilityExplanation(evalResult, activeLanguage);
+    const eligMsg: ChatMessage = {
+      id: makeId('msg'),
+      role: 'assistant',
+      text: `${parsed.mentionedScheme.shortName}: ${explanation}`,
+      timestamp: Date.now(),
+      language: activeLanguage,
+      quickReplies: [
+        {
+          label: `How to apply: ${parsed.mentionedScheme.shortName}`,
+          value: `How to apply for ${parsed.mentionedScheme.shortName}`,
+        },
+        { label: 'Find all matching schemes', value: 'Find eligible schemes' },
+      ],
+    };
+    return {
+      nextState: {
+        ...baseState,
+        profile: mergedForCheck,
+        selectedSchemeId: parsed.mentionedScheme.id,
+        messages: [...baseState.messages, eligMsg],
+      },
+      assistantMessages: [eligMsg],
     };
   }
 
@@ -514,7 +627,14 @@ export function processUserTurn(
         return buildApplicationStepsReply(baseState, prevScheme);
       }
     }
-    return buildSchemeRecommendationReply(baseState, 'Here are those recommendations again.');
+    return buildSchemeRecommendationReply(
+      baseState,
+      localize(activeLanguage, {
+        en: 'Here are those recommendations again.',
+        hi: 'यहाँ वे सुझाव फिर से दिए गए हैं।',
+        hinglish: 'Yeh rahe aapke scheme recommendations dobara.',
+      })
+    );
   }
 
   if (/show other recommended/i.test(trimmed) && state.recommendedSchemeIds.length > 0) {
@@ -530,7 +650,7 @@ export function processUserTurn(
       };
       const nextQ = nextMissingQuestion(mergedProfile, activeLanguage);
       if (!nextQ) {
-        const conf = buildConfirmationSummary(mergedProfile);
+        const conf = buildConfirmationSummary(mergedProfile, activeLanguage);
         const pendingConfirmation: PendingConfirmation = {
           summaryText: conf.summaryText,
           proposedUpdates: mergedProfile,
@@ -565,7 +685,11 @@ export function processUserTurn(
       const askMsg: ChatMessage = {
         id: makeId('msg'),
         role: 'assistant',
-        text: `Thank you! ${nextQ.prompt}`,
+        text: `${localize(activeLanguage, {
+          en: 'Thank you!',
+          hi: 'धन्यवाद!',
+          hinglish: 'Thank you!',
+        })} ${nextQ.prompt}`,
         timestamp: Date.now(),
         language: activeLanguage,
         quickReplies: nextQ.quickReplies,
@@ -586,14 +710,23 @@ export function processUserTurn(
     if (parsed.intent === 'negative') {
       return buildSchemeRecommendationReply(
         { ...baseState, consentGiven: false },
-        'No problem at all — I will not ask for personal details. Here are general schemes based only on your topic:'
+        localize(activeLanguage, {
+          en: 'No problem at all — I will not ask for personal details. Here are general schemes based only on your topic:',
+          hi: 'कोई बात नहीं — मैं व्यक्तिगत जानकारी नहीं पूछूँगा। आपके विषय के आधार पर सामान्य योजनाएं यहाँ हैं:',
+          hinglish:
+            'Koi baat nahi — main personal details nahi poochunga. Aapke topic ke hisaab se general schemes yeh hain:',
+        })
       );
     }
 
     const clarifyConsent: ChatMessage = {
       id: makeId('msg'),
       role: 'assistant',
-      text: `${langCfg.consentPrompt} Please say Yes to continue or No to browse general schemes.`,
+      text: `${langCfg.consentPrompt} ${localize(activeLanguage, {
+        en: 'Please say Yes to continue or No to browse general schemes.',
+        hi: 'जारी रखने के लिए "हाँ" कहें या सामान्य योजनाएं देखने के लिए "नहीं" कहें।',
+        hinglish: 'Continue karne ke liye "Yes" ya general schemes ke liye "No" bolein.',
+      })}`,
       timestamp: Date.now(),
       language: activeLanguage,
       cardType: 'consent',
@@ -608,15 +741,14 @@ export function processUserTurn(
     };
   }
 
-  // Handle Confirmation step (misheard protection)
+  // Handle Confirmation step (misheard protection & corrections)
   if (state.step === 'confirm_details') {
-    // If user gave corrected entities in the same sentence (e.g., "No, my age is 22")
     if (Object.keys(parsed.extractedProfile).length > 0) {
       const correctedProfile: UserProfile = {
         ...baseState.profile,
         ...parsed.extractedProfile,
       };
-      const conf = buildConfirmationSummary(correctedProfile);
+      const conf = buildConfirmationSummary(correctedProfile, activeLanguage);
       const pendingConfirmation: PendingConfirmation = {
         summaryText: conf.summaryText,
         proposedUpdates: correctedProfile,
@@ -625,7 +757,11 @@ export function processUserTurn(
       const reconfirmMsg: ChatMessage = {
         id: makeId('msg'),
         role: 'assistant',
-        text: `Got it, updated! ${conf.summaryText}`,
+        text: `${localize(activeLanguage, {
+          en: 'Got it, updated!',
+          hi: 'ठीक है, जानकारी अपडेट कर दी गई है!',
+          hinglish: 'Samajh gaya, update kar diya!',
+        })} ${conf.summaryText}`,
         timestamp: Date.now(),
         language: activeLanguage,
         cardType: 'confirmation',
@@ -654,7 +790,12 @@ export function processUserTurn(
       const askFix: ChatMessage = {
         id: makeId('msg'),
         role: 'assistant',
-        text: 'Sure, let us fix that. Please tell me the corrected detail — for example, "My age is 24", "State is Punjab", or "Income is 1.2 lakh".',
+        text: localize(activeLanguage, {
+          en: 'Sure, let us fix that. Please tell me the corrected detail — for example, "My age is 24", "State is Punjab", or "Income is 1.2 lakh".',
+          hi: 'बिल्कुल, आइए इसे सुधारें। कृपया सही विवरण बताएं — जैसे "मेरी उम्र 24 है", "राज्य पंजाब", या "आय 1.2 लाख"।',
+          hinglish:
+            'Zaroor, sahi detail batayein — jaise "My age is 24", "State is Punjab", ya "Income is 1.2 lakh".',
+        }),
         timestamp: Date.now(),
         language: activeLanguage,
       };
@@ -668,25 +809,47 @@ export function processUserTurn(
     }
   }
 
-  // Merge newly extracted profile fields
+  // Merge newly extracted profile fields and validate
   const mergedProfile: UserProfile = {
     ...baseState.profile,
     ...parsed.extractedProfile,
   };
+  const profileValidation = validateUserProfile(mergedProfile);
+  if (!profileValidation.valid) {
+    const errText = profileValidation.issues.map((i) => i.message).join(' ');
+    const valReply: ChatMessage = {
+      id: makeId('msg'),
+      role: 'assistant',
+      text: errText,
+      timestamp: Date.now(),
+      language: activeLanguage,
+    };
+    return {
+      nextState: { ...baseState, messages: [...baseState.messages, valReply] },
+      assistantMessages: [valReply],
+    };
+  }
 
   // Step 1/2 -> Ask consent before collecting personal details
   if (
     (state.step === 'welcome' || state.step === 'understand_need') &&
     baseState.consentGiven === null
   ) {
-    // If user already named a specific scheme and asked how to apply, show steps directly
     if (parsed.mentionedScheme && parsed.intent === 'explain_steps') {
       return buildApplicationStepsReply(baseState, parsed.mentionedScheme);
     }
 
     const needAck = mergedProfile.userGroup
-      ? `I would be glad to help with ${formatGroupLabel(mergedProfile.userGroup).toLowerCase()} schemes. `
-      : 'I can help you find schemes that fit your situation. ';
+      ? localize(activeLanguage, {
+          en: `I would be glad to help with ${formatGroupLabel(mergedProfile.userGroup).toLowerCase()} schemes. `,
+          hi: `मैं ${formatGroupLabel(mergedProfile.userGroup)} योजनाओं में आपकी मदद करने के लिए तैयार हूँ। `,
+          hinglish: `Main ${formatGroupLabel(mergedProfile.userGroup).toLowerCase()} schemes mein aapki help karne ke liye ready hoon. `,
+        })
+      : localize(activeLanguage, {
+          en: 'I can help you find schemes that fit your situation. ',
+          hi: 'मैं आपकी स्थिति के अनुसार सही योजनाएं खोजने में मदद कर सकता हूँ। ',
+          hinglish: 'Main aapki situation ke hisaab se schemes dhundhne mein help kar sakta hoon. ',
+        });
 
     const consentMsg: ChatMessage = {
       id: makeId('msg'),
@@ -715,7 +878,6 @@ export function processUserTurn(
   // Step 3: Collect one question at a time
   const nextQ = nextMissingQuestion(mergedProfile, activeLanguage);
   if (nextQ) {
-    // Acknowledge any newly heard detail gently
     let ack = '';
     if (parsed.extractedProfile.state) {
       ack = `Got it — ${parsed.extractedProfile.state}. `;
@@ -749,7 +911,7 @@ export function processUserTurn(
   }
 
   // All basic details collected -> repeat important details and ask to confirm!
-  const conf = buildConfirmationSummary(mergedProfile);
+  const conf = buildConfirmationSummary(mergedProfile, activeLanguage);
   const pendingConfirmation: PendingConfirmation = {
     summaryText: conf.summaryText,
     proposedUpdates: mergedProfile,
