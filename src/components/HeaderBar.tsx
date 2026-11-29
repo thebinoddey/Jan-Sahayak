@@ -1,6 +1,17 @@
-import { Globe, RotateCcw, ShieldCheck, SlidersHorizontal } from 'lucide-react';
+import {
+  Globe,
+  RotateCcw,
+  ShieldCheck,
+  SlidersHorizontal,
+  User,
+  UserCheck,
+} from 'lucide-react';
 import { LANGUAGE_LIST } from '../data/languages';
-import type { FlowStep, LanguageCode } from '../types/assistant';
+import type {
+  FlowStep,
+  LanguageCode,
+  PrototypeAuthUser,
+} from '../types/assistant';
 
 const STAGE_META: { label: string; steps: FlowStep[] }[] = [
   { label: 'Welcome', steps: ['welcome'] },
@@ -17,8 +28,10 @@ interface HeaderBarProps {
   currentStep: FlowStep;
   hasConversationStarted: boolean;
   settingsOpen: boolean;
+  authUser: PrototypeAuthUser | null;
   onLanguageChange: (lang: LanguageCode) => void;
   onOpenSettings: () => void;
+  onOpenAuth: () => void;
   onStartFresh: () => void;
 }
 
@@ -27,8 +40,10 @@ export function HeaderBar({
   currentStep,
   hasConversationStarted,
   settingsOpen,
+  authUser,
   onLanguageChange,
   onOpenSettings,
+  onOpenAuth,
   onStartFresh,
 }: HeaderBarProps) {
   const stageIdx = Math.max(
@@ -37,6 +52,13 @@ export function HeaderBar({
   );
   const progressPct = Math.round(((stageIdx + 1) / STAGE_META.length) * 100);
   const currentStageLabel = STAGE_META[stageIdx]?.label ?? 'Assistant';
+
+  const accountLabel = authUser
+    ? authUser.fullName?.split(' ')[0] ||
+      (authUser.identifierType === 'email'
+        ? authUser.identifier.split('@')[0]
+        : authUser.identifier)
+    : null;
 
   return (
     <header className="app-header">
@@ -49,7 +71,10 @@ export function HeaderBar({
             <div className="brand-title-row">
               <h1 className="brand-title">JanSahayak</h1>
               {hasConversationStarted && (
-                <span className="stage-indicator" aria-label={`Step ${stageIdx + 1} of ${STAGE_META.length}: ${currentStageLabel}`}>
+                <span
+                  className="stage-indicator"
+                  aria-label={`Step ${stageIdx + 1} of ${STAGE_META.length}: ${currentStageLabel}`}
+                >
                   {stageIdx + 1}/{STAGE_META.length} · {currentStageLabel}
                 </span>
               )}
@@ -74,6 +99,26 @@ export function HeaderBar({
               ))}
             </select>
           </label>
+
+          <button
+            type="button"
+            className={`auth-header-btn ${authUser ? 'signed-in' : ''}`}
+            onClick={onOpenAuth}
+            aria-label={authUser ? 'Manage account' : 'Login or sign up'}
+          >
+            {authUser ? (
+              <>
+                <UserCheck size={14} aria-hidden="true" />
+                <span className="auth-btn-user">{accountLabel}</span>
+              </>
+            ) : (
+              <>
+                <User size={14} aria-hidden="true" />
+                <span className="auth-label-full">Login / Sign Up</span>
+                <span className="auth-label-short">Login</span>
+              </>
+            )}
+          </button>
 
           <button
             type="button"
