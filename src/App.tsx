@@ -11,6 +11,7 @@ import {
   ApplicationGuideCard,
   IssueResolutionCard,
 } from './components/ApplicationGuideCard';
+import { AuthModal } from './components/AuthModal';
 import { HeaderBar } from './components/HeaderBar';
 import { SchemeCard } from './components/SchemeCard';
 import { SettingsDrawer } from './components/SettingsDrawer';
@@ -20,12 +21,14 @@ import { LANGUAGES } from './data/languages';
 import { createInitialSession, processUserTurn } from './engine/dialogue';
 import {
   clearSessionState,
+  loadAuthUser,
   loadSessionState,
   saveSessionState,
 } from './services/storageService';
 import type {
   AssistantSessionState,
   LanguageCode,
+  PrototypeAuthUser,
   Scheme,
 } from './types/assistant';
 
@@ -42,6 +45,10 @@ export default function App() {
 
   const [voiceModalOpen, setVoiceModalOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [authUser, setAuthUser] = useState<PrototypeAuthUser | null>(() =>
+    loadAuthUser()
+  );
 
   const [browserOnline, setBrowserOnline] = useState<boolean>(() =>
     typeof navigator !== 'undefined' ? navigator.onLine : true
@@ -181,8 +188,10 @@ export default function App() {
         currentStep={session.step}
         hasConversationStarted={hasConversationStarted}
         settingsOpen={settingsOpen}
+        authUser={authUser}
         onLanguageChange={handleLanguageChange}
         onOpenSettings={() => setSettingsOpen(true)}
+        onOpenAuth={() => setAuthModalOpen(true)}
         onStartFresh={handleStartFresh}
       />
 
@@ -460,6 +469,13 @@ export default function App() {
         onToggleOffline={() => setSimulateOffline((v) => !v)}
         onToggleNoise={() => setSimulateNoise((v) => !v)}
         onClose={() => setSettingsOpen(false)}
+      />
+
+      <AuthModal
+        isOpen={authModalOpen}
+        currentUser={authUser}
+        onAuthSuccess={(user) => setAuthUser(user)}
+        onClose={() => setAuthModalOpen(false)}
       />
     </div>
   );
