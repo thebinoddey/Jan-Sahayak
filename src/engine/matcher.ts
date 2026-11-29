@@ -2,121 +2,78 @@ import { SCHEMES } from '../data/schemes';
 import type {
   IssueContext,
   IssueResolutionPlan,
-  Scheme,
+  LanguageCode,
   SchemeMatch,
   UserProfile,
 } from '../types/assistant';
+import { evaluateEligibility } from './eligibility';
+import { buildRecommendationReason } from './explanations';
+import { rankSchemes } from './ranking';
+
+export interface MatchOptions {
+  language?: LanguageCode;
+  includeIneligible?: boolean;
+  limit?: number;
+}
 
 /**
- * Matches up to 3 potentially relevant government schemes from the database.
- * Never guarantees eligibility and always surfaces clear verification cautions.
+ * Evaluates eligibility and ranks schemes independently.
+ * Never treats relevance score as proof of eligibility, and never excludes
+ * potentially relevant schemes solely because user information is incomplete.
  */
-export function matchSchemes(profile: UserProfile): SchemeMatch[] {
-  const scored: { scheme: Scheme; score: number; reason: string }[] = [];
+export function matchSchemes(
+  profile: UserProfile,
+  options?: MatchOptions
+): SchemeMatch[] {
+  const language = options?.language ?? 'en-IN';
+  const limit = options?.limit ?? 3;
+  const includeIneligible = options?.includeIneligible ?? false;
 
-  for (const scheme of SCHEMES) {
-    let score = 0;
-    const reasons: string[] = [];
+  const ranked = rankSchemes(SCHEMES, profile);
 
-    // Hard exclusions first (avoid showing obviously mismatched schemes)
-    if (
-      scheme.eligibilityRules.gender === 'female' &&
-      profile.gender === 'male'
-    ) {
-      continue;
-    }
-    if (
-      scheme.eligibilityRules.maxAge !== undefined &&
-      profile.age !== undefined &&
-      profile.age > scheme.eligibilityRules.maxAge + 2
-    ) {
-      continue;
-    }
-    if (
-      scheme.eligibilityRules.minAge !== undefined &&
-      profile.age !== undefined &&
-      profile.age < scheme.eligibilityRules.minAge - 1
-    ) {
-      continue;
-    }
-    if (
-      scheme.eligibilityRules.maxIncome !== undefined &&
-      profile.annualIncome !== undefined &&
-      profile.annualIncome > scheme.eligibilityRules.maxIncome * 1.25
-    ) {
-      continue;
-    }
+  const combined = ranked.map((item) => {
+    const eligibility = evaluateEligibility(item.scheme, profile);
+    return {
+      ...item,
+      eligibility,
+    };
+  });
 
-    // Group affinity
-    if (profile.userGroup && scheme.targetGroups.includes(profile.userGroup)) {
-      score += 40;
-      const groupLabels: Record<string, string> = {
-        student: 'designed for students',
-        farmer: 'made for farmers',
-        women: 'supports women',
-        youth: 'built for youth & job-seekers',
-        family: 'helps low-income households',
-      };
-      reasons.push(groupLabels[profile.userGroup] ?? 'matches your need');
+  // Prioritize relevant non-ineligible schemes; keep incomplete-info schemes
+  const candidates = includeIneligible
+    ? combined
+    : combined.filter((c) => c.eligibility.status !== 'ineligible');
+
+  const statusPriority: Record<string, number> = {
+    eligible: 3,
+    potentially_eligible: 2,
+    insufficient_information: 1,
+    ineligible: 0,
+  };
+
+  candidates.sort((a, b) => {
+    if (b.relevanceScore !== a.relevanceScore) {
+      return b.relevanceScore - a.relevanceScore;
     }
+    return (
+      (statusPriority[b.eligibility.status] ?? 0) -
+      (statusPriority[a.eligibility.status] ?? 0)
+    );
+  });
 
-    // Gender match boost for women-specific schemes
-    if (profile.gender === 'female' && scheme.eligibilityRules.gender === 'female') {
-      score += 20;
-      reasons.push('specifically supports women applicants');
-    }
+  const relevantOnly = candidates.filter((c) => c.relevanceScore > 0);
+  const finalPool = relevantOnly.length > 0 ? relevantOnly : candidates;
 
-    // Income fit
-    if (
-      profile.annualIncome !== undefined &&
-      scheme.eligibilityRules.maxIncome !== undefined &&
-      profile.annualIncome <= scheme.eligibilityRules.maxIncome
-    ) {
-      score += 18;
-      reasons.push(
-        `family income (₹${profile.annualIncome.toLocaleString('en-IN')}) falls within the typical scheme limit`
-      );
-    }
-
-    // Land fit for farmers
-    if (profile.landOwner === true && scheme.eligibilityRules.requiresLand) {
-      score += 15;
-      reasons.push('fits landholding farmers');
-    } else if (profile.landOwner === false && scheme.eligibilityRules.requiresLand) {
-      // Tenant farmers are still covered in PMFBY/KCC, less so PM-KISAN
-      if (scheme.id === 'pm-kisan') {
-        score -= 25;
-      }
-    }
-
-    // Student education match
-    if (
-      profile.educationLevel &&
-      ['school', 'college', 'graduate'].includes(profile.educationLevel) &&
-      scheme.eligibilityRules.requiresStudent
-    ) {
-      score += 15;
-    }
-
-    // Prefer verified official schemes slightly over illustrative sample data when scores tie
-    if (scheme.verificationStatus === 'verified_official') {
-      score += 8;
-    }
-
-    if (score > 10) {
-      const matchReason =
-        reasons.length > 0
-          ? `Suggested because it ${reasons.join(' and ')}.`
-          : 'Potentially relevant based on your profile.';
-      scored.push({ scheme, score, reason: matchReason });
-    }
-  }
-
-  scored.sort((a, b) => b.score - a.score);
-
-  return scored.slice(0, 3).map((item) => ({
+  return finalPool.slice(0, limit).map((item) => ({
     scheme: item.scheme,
-    matchReason: item.reason,
+    relevanceScore: item.relevanceScore,
+    eligibility: item.eligibility,
+    matchReason: buildRecommendationReason(
+      item.scheme,
+      item.eligibility,
+      item.relevanceReasons,
+      language
+    ),
     cautionNote:
       item.scheme.verificationStatus === 'verified_official'
         ? 'Potential match only — final eligibility is verified by the official portal/department.'
@@ -140,17 +97,19 @@ export function buildIssueResolutionPlan(ctx: IssueContext): IssueResolutionPlan
     const matchedIssues = matchedScheme.commonIssues.filter(
       (i) => i.statusType === statusType
     );
-    const fallbackIssues = matchedScheme.commonIssues;
-    const relevant = matchedIssues.length > 0 ? matchedIssues : fallbackIssues;
+    const relevant =
+      matchedIssues.length > 0 ? matchedIssues : matchedScheme.commonIssues;
 
     return {
       schemeName: matchedScheme.shortName,
       statusType,
-      likelyCauses: relevant.map((i) => `${i.symptom}: ${i.likelyCause}`),
+      likelyCauses: relevant.map(
+        (i) => `Possible cause (${i.symptom}): ${i.likelyCause}`
+      ),
       actionSteps: [
         ...matchedScheme.trackingSteps,
         ...relevant.map((i) => i.nextStep),
-        `If unresolved after checking the portal, contact helpline ${matchedScheme.helpline} or file a grievance on CPGRAMS (pgportal.gov.in).`,
+        `If unresolved after checking the official portal, contact helpline ${matchedScheme.helpline} or file a grievance on CPGRAMS (pgportal.gov.in).`,
       ],
       portalUrl: matchedScheme.officialUrl,
       portalName: matchedScheme.portalName,
@@ -159,20 +118,56 @@ export function buildIssueResolutionPlan(ctx: IssueContext): IssueResolutionPlan
     };
   }
 
+  // Cautious, symptom-scoped guidance for unknown schemes (no unfounded DBT/NPCI assumptions)
+  const likelyCauses: string[] = [];
+  const actionSteps: string[] = [
+    'Log in to the official scheme portal using your Application / Registration ID and read the exact status remark.',
+  ];
+
+  if (ctx.issueCategory === 'payment_dbt') {
+    likelyCauses.push(
+      'Possible cause: Bank account DBT/NPCI seeding or PFMS payment processing may still be pending.'
+    );
+    actionSteps.push(
+      'If payment was marked sent, check PFMS (pfms.nic.in) or ask your bank branch whether DBT mapping is active.'
+    );
+  } else if (ctx.issueCategory === 'aadhaar_ekyc') {
+    likelyCauses.push(
+      'Possible cause: Aadhaar e-KYC or demographic name/DOB match may require verification.'
+    );
+    actionSteps.push(
+      'Verify whether e-KYC is marked complete on the official scheme portal.'
+    );
+  } else if (ctx.issueCategory === 'document_verification') {
+    likelyCauses.push(
+      'Possible cause: An uploaded certificate (income, caste, or land record) may be unclear, expired, or awaiting officer review.'
+    );
+    actionSteps.push(
+      'Check if the portal shows a "Defective" or re-upload prompt and keep original certificates ready.'
+    );
+  } else if (ctx.issueCategory === 'portal_error') {
+    likelyCauses.push(
+      'Possible cause: Temporary portal downtime, OTP delay, or session timeout.'
+    );
+    actionSteps.push(
+      'Try again during off-peak hours or visit your nearest CSC (Jan Seva Kendra) for assisted status checking.'
+    );
+  } else {
+    likelyCauses.push(
+      'Possible cause: Local officer or department verification may still be in queue.',
+      'Possible cause: A required document or portal step may need attention — check the exact remark on the official portal.'
+    );
+  }
+
+  actionSteps.push(
+    'If the remark is unclear or delayed beyond normal timelines, contact the scheme helpline or file a grievance at CPGRAMS (pgportal.gov.in).'
+  );
+
   return {
     schemeName: ctx.schemeName ?? 'Your Government Scheme Application',
     statusType,
-    likelyCauses: [
-      'Aadhaar e-KYC or bank account NPCI DBT seeding may be incomplete.',
-      'Local officer (College / Patwari / Block / Panchayat) verification may still be in queue.',
-      'A uploaded certificate (income, caste, or land record) may be blurry or expired.',
-    ],
-    actionSteps: [
-      'Log in to the official scheme portal using your Application / Registration ID and read the exact remark.',
-      'Visit your bank branch and ask them to verify that "Aadhaar NPCI DBT Mapper" is active on your account.',
-      'If payment is sent but not received, check status on PFMS (pfms.nic.in -> Know Your Payment).',
-      'Visit your nearest CSC (Jan Seva Kendra) or Block/District Nodal Officer with your application slip, or file a grievance at pgportal.gov.in.',
-    ],
+    likelyCauses,
+    actionSteps,
     portalUrl: 'https://pgportal.gov.in/',
     portalName: 'CPGRAMS / Official Scheme Portal',
     helpline: '1967 / 1800-11-1555 (Check your specific scheme helpline on myscheme.gov.in)',
