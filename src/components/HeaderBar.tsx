@@ -1,12 +1,12 @@
 import {
   Globe,
   RotateCcw,
-  ShieldCheck,
   SlidersHorizontal,
   User,
   UserCheck,
 } from 'lucide-react';
 import { LANGUAGE_LIST } from '../data/languages';
+import logoUrl from '../images/logo.svg';
 import type {
   FlowStep,
   LanguageCode,
@@ -65,7 +65,7 @@ export function HeaderBar({
       <div className="header-inner">
         <div className="brand-wrap">
           <div className="brand-badge" aria-hidden="true">
-            <ShieldCheck size={18} strokeWidth={2.2} />
+            <img src={logoUrl} alt="" className="brand-logo-img" />
           </div>
           <div className="brand-text">
             <div className="brand-title-row">
