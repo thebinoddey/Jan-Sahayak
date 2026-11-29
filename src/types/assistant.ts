@@ -9,6 +9,21 @@ export type LanguageCode =
 
 export type UserGroup = 'student' | 'farmer' | 'women' | 'youth' | 'family';
 
+export type OccupationType =
+  | 'student'
+  | 'farmer'
+  | 'unemployed'
+  | 'self_employed'
+  | 'salaried'
+  | 'homemaker'
+  | 'other';
+
+export type EligibilityStatus =
+  | 'eligible'
+  | 'potentially_eligible'
+  | 'ineligible'
+  | 'insufficient_information';
+
 export type SchemeCategory =
   | 'scholarship'
   | 'agriculture'
@@ -37,7 +52,11 @@ export interface EligibilityRules {
   requiresLand?: boolean;
   requiresStudent?: boolean;
   ruralPriority?: boolean;
+  requiresRuralResidence?: boolean;
   stateScope?: string;
+  allowedStates?: string[];
+  requiredOccupations?: OccupationType[];
+  unverifiedRequirements?: string[];
 }
 
 export interface ApplyStep {
@@ -76,20 +95,52 @@ export interface Scheme {
   commonIssues: CommonIssueGuide[];
 }
 
+export interface EligibilityEvaluation {
+  schemeId: string;
+  status: EligibilityStatus;
+  matchedRequirements: string[];
+  failedRequirements: string[];
+  missingInformation: string[];
+  unverifiedRequirements: string[];
+  explanation: string;
+  ruleSources: string[];
+}
+
+export interface ValidationIssue {
+  field: string;
+  message: string;
+  code:
+    | 'invalid_type'
+    | 'out_of_range'
+    | 'missing_required'
+    | 'conflicting_rules'
+    | 'invalid_url'
+    | 'unsupported_value';
+}
+
+export interface ValidationResult {
+  valid: boolean;
+  issues: ValidationIssue[];
+}
+
 export interface SchemeMatch {
   scheme: Scheme;
   matchReason: string;
   cautionNote: string;
+  eligibility?: EligibilityEvaluation;
+  relevanceScore?: number;
 }
 
 export interface UserProfile {
   userGroup?: UserGroup;
+  occupation?: OccupationType;
   state?: string;
   age?: number;
   annualIncome?: number;
   gender?: 'female' | 'male' | 'other';
   educationLevel?: 'school' | 'college' | 'graduate' | 'none';
   landOwner?: boolean;
+  isRural?: boolean;
   hasBankAadhaar?: boolean;
 }
 
@@ -103,6 +154,12 @@ export interface IssueContext {
   schemeId?: string;
   schemeName?: string;
   statusType?: 'pending' | 'rejected' | 'stuck';
+  issueCategory?:
+    | 'payment_dbt'
+    | 'aadhaar_ekyc'
+    | 'document_verification'
+    | 'portal_error'
+    | 'general';
   durationNote?: string;
   errorNote?: string;
 }
